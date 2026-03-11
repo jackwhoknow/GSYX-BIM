@@ -1,11 +1,13 @@
 import { IfcAPI } from 'web-ifc';
-import * as THREE from 'three';
+import * as BABYLON from '@babylonjs/core';
 import { IFCElement, IFCModel, IFCMetadata } from '../types';
 import { v4 as uuidv4 } from 'uuid';
+import { MaterialManager } from './MaterialManager';
 
-export class IFCLoader {
+export class BabylonIFCLoader {
   private ifcAPI: IfcAPI;
   private isInitialized: boolean = false;
+  private materialManager: MaterialManager | null = null;
 
   constructor() {
     this.ifcAPI = new IfcAPI();
@@ -24,10 +26,13 @@ export class IFCLoader {
     }
   }
 
-  async loadIFC(buffer: ArrayBuffer, filePath?: string): Promise<IFCModel> {
+  async loadIFC(buffer: ArrayBuffer, scene: BABYLON.Scene, filePath?: string): Promise<IFCModel> {
     if (!this.isInitialized) {
       await this.initialize();
     }
+
+    // 初始化材质管理器
+    this.materialManager = new MaterialManager(scene);
 
     try {
       // 打开 IFC 模型
@@ -39,22 +44,22 @@ export class IFCLoader {
       // 获取所有几何体
       const geometries = await this.getAllGeometries(modelID);
       
-      // 创建 Three.js 场景
-      const scene = new THREE.Group();
+      // 创建模型根节点
+      const modelRoot = new BABYLON.TransformNode(`model_${uuidv4()}`, scene);
       const elements: IFCElement[] = [];
 
       // 处理几何体
       for (const geom of geometries) {
-        const mesh = this.createMesh(geom);
+        const mesh = this.createMesh(geom, scene);
         if (mesh) {
-          scene.add(mesh);
+          mesh.parent = modelRoot;
           
           // 获取构件信息
           const elementInfo = await this.getElementInfo(modelID, geom.expressID);
           elements.push({
             ...elementInfo,
             mesh,
-            boundingBox: new THREE.Box3().setFromObject(mesh),
+            boundingBox: mesh.getBoundingInfo(),
           });
         }
       }
@@ -66,7 +71,7 @@ export class IFCLoader {
         id: uuidv4(),
         name: filePath ? filePath.split('/').pop() || '未命名' : '未命名',
         filePath,
-        scene,
+        scene: modelRoot,
         metadata,
         elements,
       };
@@ -151,40 +156,58 @@ export class IFCLoader {
     expressID: number;
     geometry: any;
     placement: any;
-  }): THREE.Mesh | null {
+  }, scene: BABYLON.Scene): BABYLON.Mesh | null {
     try {
-      const { geometry } = geomData;
+      const { geometry, expressID } = geomData;
       
-      // 创建 Three.js 几何体
-      const threeGeometry = new THREE.BufferGeometry();
+      // 创建 Babylon.js 网格
+      const meshName = `ifc_element_${expressID}`;
+      const mesh = new BABYLON.Mesh(meshName, scene);
       
-      // 设置顶点
+      // 获取顶点数据
+      let positions: Float32Array | null = null;
+      let indices: Uint32Array | null = null;
+      
       if (geometry.GetVertexData) {
         const vertexData = geometry.GetVertexData();
-        const vertices = new Float32Array(vertexData);
-        threeGeometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+        positions = new Float32Array(vertexData);
       }
       
-      // 设置索引
       if (geometry.GetIndexData) {
         const indexData = geometry.GetIndexData();
-        threeGeometry.setIndex(new THREE.BufferAttribute(new Uint32Array(indexData), 1));
+        indices = new Uint32Array(indexData);
       }
       
+      if (!positions || !indices) {
+        console.warn(`几何体 ${expressID} 数据不完整`);
+        mesh.dispose();
+        return null;
+      }
+      
+      // 创建顶点数据对象
+      const vertexData = new BABYLON.VertexData();
+      vertexData.positions = positions;
+      vertexData.indices = indices;
+      
       // 计算法线
-      threeGeometry.computeVertexNormals();
+      BABYLON.VertexData.ComputeNormals(positions, indices, vertexData.normals);
       
-      // 创建材质
-      const material = new THREE.MeshPhongMaterial({
-        color: 0xcccccc,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.9,
-      });
+      // 应用到网格
+      vertexData.applyToMesh(mesh);
       
-      // 创建网格
-      const mesh = new THREE.Mesh(threeGeometry, material);
-      mesh.userData.expressID = geomData.expressID;
+      // 设置材质
+      if (this.materialManager) {
+        mesh.material = this.materialManager.getDefaultMaterial();
+      }
+      
+      // 设置元数据
+      mesh.metadata = {
+        expressID,
+        type: 'IFCElement',
+      };
+      
+      // 刷新包围盒
+      mesh.refreshBoundingInfo();
       
       return mesh;
     } catch (error) {
@@ -223,5 +246,6 @@ export class IFCLoader {
       this.ifcAPI.Dispose();
       this.isInitialized = false;
     }
+    this.materialManager?.dispose();
   }
 }
