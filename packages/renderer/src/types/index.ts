@@ -1,11 +1,11 @@
-import * as THREE from 'three';
+import * as BABYLON from '@babylonjs/core';
 
 // IFC 模型数据
 export interface IFCModel {
   id: string;
   name: string;
   filePath?: string;
-  scene: THREE.Group;
+  scene: BABYLON.Node;
   metadata: IFCMetadata;
   elements: IFCElement[];
 }
@@ -28,16 +28,16 @@ export interface IFCElement {
   name: string;
   description?: string;
   properties: Record<string, any>;
-  mesh?: THREE.Mesh;
-  boundingBox?: THREE.Box3;
+  mesh?: BABYLON.Mesh;
+  boundingBox?: BABYLON.BoundingInfo;
   visible: boolean;
   selected: boolean;
 }
 
 // 视图状态
 export interface ViewState {
-  cameraPosition: THREE.Vector3;
-  cameraTarget: THREE.Vector3;
+  cameraPosition: BABYLON.Vector3;
+  cameraTarget: BABYLON.Vector3;
   zoom: number;
   projection: 'perspective' | 'orthographic';
 }
@@ -66,7 +66,7 @@ export interface EditOperation {
 export interface CollisionResult {
   elementA: IFCElement;
   elementB: IFCElement;
-  intersection: THREE.Box3;
+  intersection: BABYLON.BoundingInfo;
   overlapVolume: number;
 }
 
@@ -83,7 +83,7 @@ export interface AppState {
 
 // 变换数据
 export interface TransformData {
-  position: THREE.Vector3;
-  rotation: THREE.Euler;
-  scale: THREE.Vector3;
+  position: BABYLON.Vector3;
+  rotation: BABYLON.Vector3;
+  scale: BABYLON.Vector3;
 }

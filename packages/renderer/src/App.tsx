@@ -1,15 +1,15 @@
-import React, { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { Toolbar } from './components/Toolbar';
 import { Viewer3D } from './components/Viewer3D';
 import { PropertyPanel } from './components/PropertyPanel';
-import { SceneManager } from './services/SceneManager';
+import { BabylonSceneManager } from './services/BabylonSceneManager';
 import { IFCElement, IFCModel, ToolType } from './types';
 
 function App() {
   const [currentTool, setCurrentTool] = useState<ToolType>('orbit');
   const [selectedElements, setSelectedElements] = useState<IFCElement[]>([]);
   const [models, setModels] = useState<IFCModel[]>([]);
-  const sceneManagerRef = useRef<SceneManager | null>(null);
+  const sceneManagerRef = useRef<BabylonSceneManager | null>(null);
 
   // 处理选择变更
   const handleSelectionChange = useCallback((elements: IFCElement[]) => {
