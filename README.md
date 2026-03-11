@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # BIM Platform
 
 跨平台 BIM 模型查看和编辑工具，支持 Windows、macOS 和 Web 端部署。
@@ -153,3 +154,6 @@ npm run dist:mac
 ## 许可证
 
 MIT
+=======
+# GSYX-BIM
+>>>>>>> 22eada3add92899fffeada657d294ed9bc3e0d9e
