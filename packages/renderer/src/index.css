@@ -1,0 +1,123 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+body {
+  background-color: #1a1a1a;
+  color: #ffffff;
+}
+
+/* 滚动条样式 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #2a2a2a;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #555;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #666;
+}
+
+/* 禁用文本选择 */
+.no-select {
+  user-select: none;
+}
+
+/* 按钮基础样式 */
+.btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: all 0.2s;
+  background-color: #3a3a3a;
+  color: #fff;
+}
+
+.btn:hover {
+  background-color: #4a4a4a;
+}
+
+.btn-primary {
+  background-color: #0066cc;
+}
+
+.btn-primary:hover {
+  background-color: #0077dd;
+}
+
+.btn-danger {
+  background-color: #cc3333;
+}
+
+.btn-danger:hover {
+  background-color: #dd4444;
+}
+
+/* 工具栏样式 */
+.toolbar {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  background-color: #2a2a2a;
+  border-bottom: 1px solid #3a3a3a;
+}
+
+/* 面板样式 */
+.panel {
+  background-color: #2a2a2a;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  padding: 16px;
+}
+
+.panel-header {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  color: #fff;
+}
+
+/* 属性列表样式 */
+.property-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.property-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px;
+  background-color: #333;
+  border-radius: 4px;
+}
+
+.property-label {
+  color: #aaa;
+  font-size: 12px;
+}
+
+.property-value {
+  color: #fff;
+  font-size: 12px;
+}

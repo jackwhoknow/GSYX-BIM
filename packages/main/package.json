@@ -1,0 +1,19 @@
+{
+  "name": "@bim-platform/main",
+  "version": "1.0.0",
+  "description": "Electron main process",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "electron": "^28.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "typescript": "^5.3.3",
+    "rimraf": "^5.0.5"
+  }
+}
