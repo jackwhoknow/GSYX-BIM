@@ -1,5 +1,16 @@
-import React from 'react';
 import { ToolType } from '../types';
+import { Button, Space, Divider, Tooltip } from 'antd';
+import { 
+  FolderOpenOutlined, 
+  SaveOutlined,
+  SelectOutlined,
+  RotateRightOutlined,
+  DragOutlined,
+  ColumnWidthOutlined,
+  WarningOutlined,
+  ExpandOutlined,
+  HomeOutlined
+} from '@ant-design/icons';
 
 interface ToolbarProps {
   currentTool: ToolType;
@@ -7,101 +18,104 @@ interface ToolbarProps {
   onOpenFile: () => void;
   onSaveFile: () => void;
   onCollisionCheck: () => void;
+  onFitView?: () => void;
+  onResetView?: () => void;
 }
 
-export const Toolbar: React.FC<ToolbarProps> = ({
+export const Toolbar = ({
   currentTool,
   onToolChange,
   onOpenFile,
   onSaveFile,
   onCollisionCheck,
-}) => {
-  const tools: { type: ToolType; label: string; icon: string }[] = [
-    { type: 'select', label: '选择', icon: '◉' },
-    { type: 'orbit', label: '旋转视图', icon: '↻' },
-    { type: 'pan', label: '平移', icon: '✥' },
-    { type: 'measure', label: '测量', icon: '━' },
+  onFitView,
+  onResetView,
+}: ToolbarProps) => {
+  const tools = [
+    { type: 'select' as ToolType, label: '选择', icon: <SelectOutlined /> },
+    { type: 'orbit' as ToolType, label: '旋转视图', icon: <RotateRightOutlined /> },
+    { type: 'pan' as ToolType, label: '平移', icon: <DragOutlined /> },
+    { type: 'measure' as ToolType, label: '测量', icon: <ColumnWidthOutlined /> },
   ];
 
   return (
-    <div className="toolbar" style={{
+    <div style={{
       display: 'flex',
       alignItems: 'center',
       padding: '8px 16px',
-      backgroundColor: '#2a2a2a',
-      borderBottom: '1px solid #3a3a3a',
+      backgroundColor: '#1f1f1f',
+      borderBottom: '1px solid #303030',
       gap: '16px',
     }}>
       {/* 文件操作 */}
-      <div style={{ display: 'flex', gap: '8px' }}>
-        <button 
-          className="btn btn-primary"
-          onClick={onOpenFile}
-          title="打开 IFC 文件 (Ctrl+O)"
-        >
-          📂 打开
-        </button>
-        <button 
-          className="btn"
-          onClick={onSaveFile}
-          title="保存 IFC 文件 (Ctrl+S)"
-        >
-          💾 保存
-        </button>
-      </div>
+      <Space>
+        <Tooltip title="打开 IFC 文件 (Ctrl+O)">
+          <Button 
+            type="primary" 
+            icon={<FolderOpenOutlined />}
+            onClick={onOpenFile}
+          >
+            打开
+          </Button>
+        </Tooltip>
+        <Tooltip title="保存 IFC 文件 (Ctrl+S)">
+          <Button 
+            icon={<SaveOutlined />}
+            onClick={onSaveFile}
+          >
+            保存
+          </Button>
+        </Tooltip>
+      </Space>
 
-      <div style={{ width: '1px', height: '24px', backgroundColor: '#3a3a3a' }} />
+      <Divider type="vertical" style={{ height: '24px', backgroundColor: '#303030' }} />
 
       {/* 工具 */}
-      <div style={{ display: 'flex', gap: '4px' }}>
+      <Space>
         {tools.map(tool => (
-          <button
-            key={tool.type}
-            className="btn"
-            onClick={() => onToolChange(tool.type)}
-            title={tool.label}
-            style={{
-              backgroundColor: currentTool === tool.type ? '#0066cc' : undefined,
-              minWidth: '36px',
-            }}
-          >
-            {tool.icon}
-          </button>
+          <Tooltip key={tool.type} title={tool.label}>
+            <Button
+              type={currentTool === tool.type ? 'primary' : 'default'}
+              icon={tool.icon}
+              onClick={() => onToolChange(tool.type)}
+            />
+          </Tooltip>
         ))}
-      </div>
+      </Space>
 
-      <div style={{ width: '1px', height: '24px', backgroundColor: '#3a3a3a' }} />
+      <Divider type="vertical" style={{ height: '24px', backgroundColor: '#303030' }} />
 
       {/* 分析工具 */}
-      <div style={{ display: 'flex', gap: '8px' }}>
-        <button 
-          className="btn"
+      <Tooltip title="碰撞检测">
+        <Button 
+          icon={<WarningOutlined />}
           onClick={onCollisionCheck}
-          title="碰撞检测"
         >
-          ⚠️ 碰撞检测
-        </button>
-      </div>
+          碰撞检测
+        </Button>
+      </Tooltip>
 
       <div style={{ flex: 1 }} />
 
       {/* 视图操作 */}
-      <div style={{ display: 'flex', gap: '8px' }}>
-        <button 
-          className="btn"
-          onClick={() => window.electronAPI?.onViewFit(() => {})}
-          title="适应窗口 (Ctrl+F)"
-        >
-          ⊡ 适应窗口
-        </button>
-        <button 
-          className="btn"
-          onClick={() => window.electronAPI?.onViewReset(() => {})}
-          title="重置视图 (Ctrl+R)"
-        >
-          ⌂ 重置视图
-        </button>
-      </div>
+      <Space>
+        <Tooltip title="适应窗口 (Ctrl+F)">
+          <Button 
+            icon={<ExpandOutlined />}
+            onClick={onFitView}
+          >
+            适应窗口
+          </Button>
+        </Tooltip>
+        <Tooltip title="重置视图 (Ctrl+R)">
+          <Button 
+            icon={<HomeOutlined />}
+            onClick={onResetView}
+          >
+            重置视图
+          </Button>
+        </Tooltip>
+      </Space>
     </div>
   );
 };

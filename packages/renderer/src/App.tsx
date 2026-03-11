@@ -46,6 +46,15 @@ function App() {
     sceneManagerRef.current?.moveElement(expressID, x, y, z);
   }, []);
 
+  // 处理视图操作
+  const handleFitView = useCallback(() => {
+    sceneManagerRef.current?.fitView();
+  }, []);
+
+  const handleResetView = useCallback(() => {
+    sceneManagerRef.current?.resetView();
+  }, []);
+
   return (
     <div style={{
       display: 'flex',
@@ -61,6 +70,8 @@ function App() {
         onOpenFile={handleOpenFile}
         onSaveFile={handleSaveFile}
         onCollisionCheck={handleCollisionCheck}
+        onFitView={handleFitView}
+        onResetView={handleResetView}
       />
 
       {/* 主内容区 */}

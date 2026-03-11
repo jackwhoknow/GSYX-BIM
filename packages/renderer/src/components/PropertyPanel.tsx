@@ -1,5 +1,16 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { Card, Tabs, Empty, Descriptions, InputNumber, Button, Space, Typography, List } from 'antd';
+import { 
+  RotateRightOutlined,
+  ArrowLeftOutlined,
+  ArrowRightOutlined,
+  ArrowUpOutlined,
+  ArrowDownOutlined,
+  InboxOutlined
+} from '@ant-design/icons';
 import { IFCElement, IFCModel } from '../types';
+
+const { Title, Text } = Typography;
 
 interface PropertyPanelProps {
   selectedElements: IFCElement[];
@@ -8,15 +19,15 @@ interface PropertyPanelProps {
   onMoveElement?: (expressID: number, x: number, y: number, z: number) => void;
 }
 
-export const PropertyPanel: React.FC<PropertyPanelProps> = ({
+export const PropertyPanel = ({
   selectedElements,
   models,
   onRotateElement,
   onMoveElement,
-}) => {
-  const [activeTab, setActiveTab] = useState<'properties' | 'transform'>('properties');
+}: PropertyPanelProps) => {
+  const [activeTab, setActiveTab] = useState('properties');
   const [rotateAngle, setRotateAngle] = useState(90);
-  const [moveDistance, setMoveDistance] = useState(1);
+  const [moveDistance, setMoveDistance] = useState(1000); // mm
 
   const selectedElement = selectedElements.length === 1 ? selectedElements[0] : null;
 
@@ -38,221 +49,209 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({
     }
   };
 
+  const renderProperties = () => {
+    if (selectedElements.length === 0) {
+      return (
+        <Empty 
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description="请选择一个构件查看属性"
+        />
+      );
+    }
+
+    if (selectedElements.length > 1) {
+      return (
+        <Empty 
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={`已选择 ${selectedElements.length} 个构件`}
+        />
+      );
+    }
+
+    if (!selectedElement) return null;
+
+    const items = [
+      { key: 'id', label: 'ID', children: selectedElement.expressID },
+      { key: 'type', label: '类型', children: selectedElement.type },
+      { key: 'name', label: '名称', children: selectedElement.name },
+    ];
+
+    if (selectedElement.description) {
+      items.push({
+        key: 'description',
+        label: '描述',
+        children: selectedElement.description,
+      });
+    }
+
+    return (
+      <>
+        <Descriptions 
+          column={1} 
+          size="small" 
+          bordered
+          items={items}
+        />
+        
+        {Object.entries(selectedElement.properties).length > 0 && (
+          <>
+            <Title level={5} style={{ marginTop: 16, marginBottom: 8 }}>
+              自定义属性
+            </Title>
+            <Descriptions column={1} size="small" bordered>
+              {Object.entries(selectedElement.properties).map(([key, value]) => (
+                <Descriptions.Item key={key} label={key}>
+                  {String(value)}
+                </Descriptions.Item>
+              ))}
+            </Descriptions>
+          </>
+        )}
+      </>
+    );
+  };
+
+  const renderTransform = () => {
+    if (!selectedElement) {
+      return (
+        <Empty 
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description="请选择一个构件进行变换"
+        />
+      );
+    }
+
+    return (
+      <Space direction="vertical" style={{ width: '100%' }} size="large">
+        {/* 旋转控制 */}
+        <Card 
+          size="small" 
+          title={<><RotateRightOutlined /> 旋转构件</>}
+        >
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <div>
+              <Text type="secondary">角度 (度)</Text>
+              <InputNumber
+                style={{ width: '100%', marginTop: 8 }}
+                value={rotateAngle}
+                onChange={(value) => setRotateAngle(value || 0)}
+                min={-360}
+                max={360}
+              />
+            </div>
+            <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+              <Button onClick={() => handleRotate('x')}>X轴</Button>
+              <Button onClick={() => handleRotate('y')}>Y轴</Button>
+              <Button onClick={() => handleRotate('z')}>Z轴</Button>
+            </Space>
+          </Space>
+        </Card>
+
+        {/* 移动控制 */}
+        <Card 
+          size="small" 
+          title="移动构件"
+        >
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <div>
+              <Text type="secondary">距离 (mm)</Text>
+              <InputNumber
+                style={{ width: '100%', marginTop: 8 }}
+                value={moveDistance}
+                onChange={(value) => setMoveDistance(value || 0)}
+                min={0}
+                step={100}
+              />
+            </div>
+            
+            <Space direction="vertical" style={{ width: '100%' }}>
+              <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                <Button icon={<ArrowLeftOutlined />} onClick={() => handleMove('x', -1)}>X-</Button>
+                <Button icon={<ArrowRightOutlined />} onClick={() => handleMove('x', 1)}>X+</Button>
+              </Space>
+              <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                <Button icon={<ArrowDownOutlined />} onClick={() => handleMove('y', -1)}>Y-</Button>
+                <Button icon={<ArrowUpOutlined />} onClick={() => handleMove('y', 1)}>Y+</Button>
+              </Space>
+              <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                <Button onClick={() => handleMove('z', -1)}>Z-</Button>
+                <Button onClick={() => handleMove('z', 1)}>Z+</Button>
+              </Space>
+            </Space>
+          </Space>
+        </Card>
+      </Space>
+    );
+  };
+
+  const items = [
+    {
+      key: 'properties',
+      label: '属性',
+      children: renderProperties(),
+    },
+    {
+      key: 'transform',
+      label: '变换',
+      children: renderTransform(),
+    },
+  ];
+
   return (
     <div style={{
-      width: '300px',
-      backgroundColor: '#2a2a2a',
-      borderLeft: '1px solid #3a3a3a',
+      width: '320px',
+      backgroundColor: '#1f1f1f',
+      borderLeft: '1px solid #303030',
       display: 'flex',
       flexDirection: 'column',
       height: '100%',
     }}>
-      {/* 标题 */}
-      <div style={{
-        padding: '12px 16px',
-        borderBottom: '1px solid #3a3a3a',
-        fontWeight: 600,
-        fontSize: '14px',
-      }}>
+      <Title 
+        level={5} 
+        style={{ 
+          margin: 0, 
+          padding: '12px 16px',
+          borderBottom: '1px solid #303030',
+          color: '#fff'
+        }}
+      >
         属性面板
-      </div>
+      </Title>
 
-      {/* 标签页 */}
-      <div style={{
-        display: 'flex',
-        borderBottom: '1px solid #3a3a3a',
-      }}>
-        <button
-          className="btn"
-          onClick={() => setActiveTab('properties')}
-          style={{
-            flex: 1,
-            borderRadius: 0,
-            backgroundColor: activeTab === 'properties' ? '#3a3a3a' : 'transparent',
-          }}
-        >
-          属性
-        </button>
-        <button
-          className="btn"
-          onClick={() => setActiveTab('transform')}
-          style={{
-            flex: 1,
-            borderRadius: 0,
-            backgroundColor: activeTab === 'transform' ? '#3a3a3a' : 'transparent',
-          }}
-        >
-          变换
-        </button>
-      </div>
-
-      {/* 内容区域 */}
       <div style={{ flex: 1, overflow: 'auto', padding: '16px' }}>
-        {selectedElements.length === 0 ? (
-          <div style={{ color: '#888', textAlign: 'center', marginTop: '40px' }}>
-            请选择一个构件查看属性
-          </div>
-        ) : selectedElements.length > 1 ? (
-          <div style={{ color: '#888', textAlign: 'center', marginTop: '40px' }}>
-            已选择 {selectedElements.length} 个构件
-          </div>
-        ) : activeTab === 'properties' ? (
-          <div className="property-list">
-            <div className="property-item">
-              <span className="property-label">ID</span>
-              <span className="property-value">{selectedElement.expressID}</span>
-            </div>
-            <div className="property-item">
-              <span className="property-label">类型</span>
-              <span className="property-value">{selectedElement.type}</span>
-            </div>
-            <div className="property-item">
-              <span className="property-label">名称</span>
-              <span className="property-value">{selectedElement.name}</span>
-            </div>
-            {selectedElement.description && (
-              <div className="property-item">
-                <span className="property-label">描述</span>
-                <span className="property-value">{selectedElement.description}</span>
-              </div>
-            )}
-            
-            {/* 自定义属性 */}
-            {Object.entries(selectedElement.properties).length > 0 && (
-              <>
-                <div style={{ marginTop: '16px', fontWeight: 600, fontSize: '12px', color: '#aaa' }}>
-                  自定义属性
-                </div>
-                {Object.entries(selectedElement.properties).map(([key, value]) => (
-                  <div key={key} className="property-item">
-                    <span className="property-label">{key}</span>
-                    <span className="property-value">{String(value)}</span>
-                  </div>
-                ))}
-              </>
-            )}
-          </div>
-        ) : (
-          <div>
-            {/* 旋转控制 */}
-            <div style={{ marginBottom: '24px' }}>
-              <div style={{ fontWeight: 600, fontSize: '12px', color: '#aaa', marginBottom: '12px' }}>
-                旋转构件
-              </div>
-              <div style={{ marginBottom: '12px' }}>
-                <label style={{ display: 'block', fontSize: '12px', color: '#888', marginBottom: '4px' }}>
-                  角度 (度)
-                </label>
-                <input
-                  type="number"
-                  value={rotateAngle}
-                  onChange={(e) => setRotateAngle(Number(e.target.value))}
-                  style={{
-                    width: '100%',
-                    padding: '8px',
-                    backgroundColor: '#333',
-                    border: '1px solid #444',
-                    borderRadius: '4px',
-                    color: '#fff',
-                  }}
-                />
-              </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button className="btn" onClick={() => handleRotate('x')} style={{ flex: 1 }}>
-                  绕 X 轴
-                </button>
-                <button className="btn" onClick={() => handleRotate('y')} style={{ flex: 1 }}>
-                  绕 Y 轴
-                </button>
-                <button className="btn" onClick={() => handleRotate('z')} style={{ flex: 1 }}>
-                  绕 Z 轴
-                </button>
-              </div>
-            </div>
-
-            {/* 移动控制 */}
-            <div>
-              <div style={{ fontWeight: 600, fontSize: '12px', color: '#aaa', marginBottom: '12px' }}>
-                移动构件
-              </div>
-              <div style={{ marginBottom: '12px' }}>
-                <label style={{ display: 'block', fontSize: '12px', color: '#888', marginBottom: '4px' }}>
-                  距离 (米)
-                </label>
-                <input
-                  type="number"
-                  step="0.1"
-                  value={moveDistance}
-                  onChange={(e) => setMoveDistance(Number(e.target.value))}
-                  style={{
-                    width: '100%',
-                    padding: '8px',
-                    backgroundColor: '#333',
-                    border: '1px solid #444',
-                    borderRadius: '4px',
-                    color: '#fff',
-                  }}
-                />
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button className="btn" onClick={() => handleMove('x', -1)} style={{ flex: 1 }}>
-                    ← X
-                  </button>
-                  <button className="btn" onClick={() => handleMove('x', 1)} style={{ flex: 1 }}>
-                    X →
-                  </button>
-                </div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button className="btn" onClick={() => handleMove('y', -1)} style={{ flex: 1 }}>
-                    ← Y
-                  </button>
-                  <button className="btn" onClick={() => handleMove('y', 1)} style={{ flex: 1 }}>
-                    Y →
-                  </button>
-                </div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button className="btn" onClick={() => handleMove('z', -1)} style={{ flex: 1 }}>
-                    ← Z
-                  </button>
-                  <button className="btn" onClick={() => handleMove('z', 1)} style={{ flex: 1 }}>
-                    Z →
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+        <Tabs 
+          activeKey={activeTab} 
+          onChange={setActiveTab}
+          items={items}
+          style={{ color: '#fff' }}
+        />
       </div>
 
       {/* 模型列表 */}
-      <div style={{
-        borderTop: '1px solid #3a3a3a',
-        padding: '12px 16px',
-        maxHeight: '200px',
-        overflow: 'auto',
-      }}>
-        <div style={{ fontWeight: 600, fontSize: '12px', color: '#aaa', marginBottom: '8px' }}>
-          已加载模型 ({models.length})
-        </div>
-        {models.map(model => (
-          <div
-            key={model.id}
-            style={{
-              padding: '8px',
-              backgroundColor: '#333',
-              borderRadius: '4px',
-              marginBottom: '4px',
-              fontSize: '12px',
-            }}
-          >
-            <div style={{ color: '#fff' }}>{model.name}</div>
-            <div style={{ color: '#888', fontSize: '10px' }}>
-              {model.elements.length} 个构件
-            </div>
-          </div>
-        ))}
-      </div>
+      <Card 
+        size="small" 
+        title={<><InboxOutlined /> 已加载模型 ({models.length})</>}
+        style={{ 
+          borderTop: '1px solid #303030',
+          borderRadius: 0,
+          borderLeft: 'none',
+          borderRight: 'none',
+          borderBottom: 'none',
+        }}
+      >
+        <List
+          size="small"
+          dataSource={models}
+          renderItem={(model) => (
+            <List.Item>
+              <List.Item.Meta
+                title={<Text style={{ color: '#fff' }}>{model.name}</Text>}
+                description={<Text type="secondary">{model.elements.length} 个构件</Text>}
+              />
+            </List.Item>
+          )}
+        />
+      </Card>
     </div>
   );
 };
