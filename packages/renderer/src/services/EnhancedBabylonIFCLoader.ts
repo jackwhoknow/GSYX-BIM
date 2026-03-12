@@ -257,7 +257,8 @@ export class EnhancedBabylonIFCLoader {
   /**
    * 解析属性值
    */
-  private async parsePropertyValue(modelID: number, prop: any): Promise<IFCPropertyValue | null> {
+  private async parsePropertyValue(_modelID: number, prop: any): Promise<IFCPropertyValue | null> {
+    void _modelID;
     try {
       if (prop.type === 'IfcPropertySingleValue') {
         return {
@@ -344,10 +345,12 @@ export class EnhancedBabylonIFCLoader {
    * 获取构件关系
    */
   private async getElementRelationships(
-    modelID: number, 
-    expressID: number,
+    _modelID: number, 
+    _expressID: number,
     spaces: EnhancedIFCModel['spaces']
   ): Promise<EnhancedIFCElement['relationships']> {
+    void _modelID;
+    void _expressID;
     const relationships: EnhancedIFCElement['relationships'] = {
       space: [],
     };
@@ -362,7 +365,7 @@ export class EnhancedBabylonIFCLoader {
         }
       }
     } catch (error) {
-      console.warn(`获取构件 ${expressID} 关系失败:`, error);
+      console.warn(`获取构件 ${_expressID} 关系失败:`, error);
     }
     
     return relationships;
@@ -401,7 +404,8 @@ export class EnhancedBabylonIFCLoader {
   /**
    * 获取空间信息
    */
-  private async getSpaces(modelID: number, scene: BABYLON.Scene): Promise<EnhancedIFCModel['spaces']> {
+  private async getSpaces(modelID: number, _scene: BABYLON.Scene): Promise<EnhancedIFCModel['spaces']> {
+    void _scene;
     const spaces: EnhancedIFCModel['spaces'] = [];
     
     try {

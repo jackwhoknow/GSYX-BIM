@@ -203,6 +203,7 @@ class CommercialAPIClient {
 
   constructor(config: CommercialLibraryConfig) {
     this.config = config;
+    void this.config;
   }
 
   async connect(): Promise<void> {

@@ -162,9 +162,10 @@ FILE_SCHEMA(('IFC4'));`;
     element: IFCElement,
     startId: number,
     lines: string[],
-    containerId: number,
+    _containerId: number,
     options: Required<IFCExportOptions>
   ): number | null {
+    void _containerId;
     let entityId = startId;
     
     // 映射类型到IFC类型
@@ -211,6 +212,7 @@ FILE_SCHEMA(('IFC4'));`;
     // 获取位置和旋转
     const position = element.mesh?.position || { x: 0, y: 0, z: 0 };
     const rotation = element.mesh?.rotation || { x: 0, y: 0, z: 0 };
+    void rotation;
     
     lines.push(`#${placementId}=IFCLOCALPLACEMENT($,#${entityId+1});`);
     lines.push(`#${entityId++}=IFCAXIS2PLACEMENT3D(#${entityId},$,$);`);
@@ -279,7 +281,7 @@ FILE_SCHEMA(('IFC4'));`;
    * @param filename 文件名
    */
   downloadIFC(data: Uint8Array, filename: string): void {
-    const blob = new Blob([data], { type: 'application/x-step' });
+    const blob = new Blob([data as BlobPart], { type: 'application/x-step' });
     const url = URL.createObjectURL(blob);
     
     const link = document.createElement('a');

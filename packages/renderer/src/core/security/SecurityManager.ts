@@ -113,7 +113,7 @@ export class SecurityManager {
     return await crypto.subtle.decrypt(
       {
         name: this.config.algorithm,
-        iv
+        iv: iv as BufferSource
       },
       this.masterKey,
       ciphertext
