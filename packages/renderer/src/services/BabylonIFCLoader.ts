@@ -141,6 +141,15 @@ export class BabylonIFCLoader {
 
       this.ifcAPI.CloseModel(modelID);
 
+      // Debug: 检查创建的网格
+      const meshCount = elements.filter(e => e.mesh).length;
+      console.log(`IFC Loaded: ${elements.length} elements, ${meshCount} meshes created`);
+      
+      if (meshCount > 0 && elements[0].mesh) {
+        const firstMesh = elements[0].mesh as BABYLON.Mesh;
+        console.log(`First mesh position: ${firstMesh.position}, boundingBox: ${firstMesh.getBoundingInfo()?.minimum} - ${firstMesh.getBoundingInfo()?.maximum}`);
+      }
+
       onProgress?.({
         stage: 'complete',
         current: 100,
@@ -275,9 +284,13 @@ export class BabylonIFCLoader {
       }
       
       if (!positions || !indices) {
+        console.warn(`Mesh ${expressID}: No geometry data`);
         mesh.dispose();
         return null;
       }
+      
+      // Debug
+      console.log(`Mesh ${expressID}: ${positions.length/3} vertices, ${indices.length/3} triangles`);
       
       // 限制顶点数（防止过大模型）
       const maxVertices = 100000;
@@ -297,6 +310,9 @@ export class BabylonIFCLoader {
       
       if (this.materialManager) {
         mesh.material = this.materialManager.getDefaultMaterial();
+        console.log(`Mesh ${expressID}: Material assigned`);
+      } else {
+        console.warn(`Mesh ${expressID}: No material manager`);
       }
       
       mesh.metadata = {
@@ -305,6 +321,10 @@ export class BabylonIFCLoader {
       };
       
       mesh.refreshBoundingInfo();
+      
+      // Enable mesh
+      mesh.isVisible = true;
+      mesh.setEnabled(true);
       
       return mesh;
     } catch (error) {

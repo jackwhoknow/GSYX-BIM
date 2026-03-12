@@ -74,8 +74,8 @@ export class BabylonSceneManager {
     this.camera.wheelPrecision = 50;
     this.camera.lowerRadiusLimit = 1;
     this.camera.upperRadiusLimit = 5000;
-    this.camera.minZ = 0.1;
-    this.camera.maxZ = 10000;
+    this.camera.minZ = 0.001;
+    this.camera.maxZ = 100000;
     
     // 设置初始位置
     this.camera.setPosition(new BABYLON.Vector3(50, 50, 50));
@@ -294,36 +294,61 @@ export class BabylonSceneManager {
   }
 
   fitView(): void {
-    if (this.models.size === 0) return;
+    if (this.models.size === 0) {
+      console.log('No models to fit view');
+      return;
+    }
 
     // 计算所有模型的包围盒
     let min = new BABYLON.Vector3(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY);
     let max = new BABYLON.Vector3(Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY);
+    let meshCount = 0;
 
     this.models.forEach(model => {
       model.elements.forEach(element => {
-        if (element.mesh) {
+        if (element.mesh && element.mesh.isEnabled()) {
           const boundingInfo = (element.mesh as BABYLON.Mesh).getBoundingInfo();
           min = BABYLON.Vector3.Minimize(min, boundingInfo.minimum);
           max = BABYLON.Vector3.Maximize(max, boundingInfo.maximum);
+          meshCount++;
         }
       });
     });
 
+    if (meshCount === 0) {
+      console.warn('No visible meshes found');
+      return;
+    }
+
     const center = BABYLON.Vector3.Center(min, max);
     const size = max.subtract(min);
     const maxDim = Math.max(size.x, size.y, size.z);
+    
+    console.log(`Fit view: ${meshCount} meshes, center: ${center}, size: ${size}, maxDim: ${maxDim}`);
+    
+    if (maxDim === 0 || !isFinite(maxDim)) {
+      console.warn('Invalid bounding box, using default view');
+      this.resetView();
+      return;
+    }
+    
     const radius = maxDim / 2;
     
     // 计算相机距离
     const fov = this.camera.fov;
-    const distance = radius / Math.tan(fov / 2) * 1.5;
+    const distance = Math.max(radius / Math.tan(fov / 2) * 2, 10);
+    
+    console.log(`Setting camera: target=${center}, distance=${distance}`);
     
     // 设置相机
     this.camera.setTarget(center);
     this.camera.alpha = -Math.PI / 2;
     this.camera.beta = Math.PI / 3;
     this.camera.radius = distance;
+    
+    // 强制刷新
+    this.camera.update();
+    this.scene.render();
   }
 
   resetView(): void {
