@@ -1,7 +1,11 @@
-import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
+import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle, useState } from 'react';
 import { BabylonSceneManager } from '../services/BabylonSceneManager';
-import { BabylonIFCLoader } from '../services/BabylonIFCLoader';
+import { BabylonIFCLoader, LoadProgress } from '../services/BabylonIFCLoader';
 import { IFCElement, ToolType, IFCModel } from '../types';
+import { Progress, Typography, Space, Button } from 'antd';
+import { LoadingOutlined, CloseCircleOutlined } from '@ant-design/icons';
+
+const { Text } = Typography;
 
 interface Viewer3DProps {
   onSelectionChange?: (elements: IFCElement[]) => void;
@@ -20,6 +24,11 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const sceneManagerRef = useRef<BabylonSceneManager | null>(null);
     const ifcLoaderRef = useRef<BabylonIFCLoader | null>(null);
+    
+    // 加载状态
+    const [isLoading, setIsLoading] = useState(false);
+    const [loadProgress, setLoadProgress] = useState<LoadProgress | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
 
     useEffect(() => {
       if (!canvasRef.current) return;
@@ -65,8 +74,21 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(
       sceneManagerRef.current?.setTool(currentTool);
     }, [currentTool]);
 
+    const handleProgress = useCallback((progress: LoadProgress) => {
+      setLoadProgress(progress);
+    }, []);
+
     const loadIFCFromBuffer = useCallback(async (base64Buffer: string, filePath: string) => {
       if (!ifcLoaderRef.current || !sceneManagerRef.current) return;
+
+      setIsLoading(true);
+      setLoadError(null);
+      setLoadProgress({
+        stage: 'parsing',
+        current: 0,
+        total: 100,
+        message: '正在准备...'
+      });
 
       try {
         const buffer = Uint8Array.from(atob(base64Buffer), c => c.charCodeAt(0));
@@ -75,7 +97,8 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(
         const model = await ifcLoaderRef.current.loadIFC(
           buffer.buffer,
           scene,
-          filePath
+          filePath,
+          handleProgress
         );
         
         sceneManagerRef.current.addModel(model);
@@ -87,9 +110,18 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(
         }
       } catch (error) {
         console.error('加载 IFC 失败:', error);
-        alert('加载 IFC 文件失败: ' + (error as Error).message);
+        setLoadError((error as Error).message);
+      } finally {
+        setIsLoading(false);
+        setLoadProgress(null);
       }
-    }, [onModelLoaded]);
+    }, [onModelLoaded, handleProgress]);
+
+    const handleCancel = useCallback(() => {
+      ifcLoaderRef.current?.cancel();
+      setIsLoading(false);
+      setLoadProgress(null);
+    }, []);
 
     // 暴露方法给父组件
     useImperativeHandle(ref, () => ({
@@ -99,6 +131,15 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(
           return;
         }
 
+        setIsLoading(true);
+        setLoadError(null);
+        setLoadProgress({
+          stage: 'parsing',
+          current: 0,
+          total: 100,
+          message: '正在准备...'
+        });
+
         try {
           const arrayBuffer = await file.arrayBuffer();
           const scene = sceneManagerRef.current.getScene();
@@ -106,7 +147,8 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(
           const model = await ifcLoaderRef.current.loadIFC(
             arrayBuffer,
             scene,
-            file.name
+            file.name,
+            handleProgress
           );
           
           sceneManagerRef.current.addModel(model);
@@ -118,7 +160,10 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(
           }
         } catch (error) {
           console.error('加载 IFC 失败:', error);
-          alert('加载 IFC 文件失败: ' + (error as Error).message);
+          setLoadError((error as Error).message);
+        } finally {
+          setIsLoading(false);
+          setLoadProgress(null);
         }
       },
       fitView: () => {
@@ -140,6 +185,68 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(
             outline: 'none'
           }} 
         />
+        
+        {/* 加载进度显示 */}
+        {isLoading && loadProgress && (
+          <div style={{
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
+            backgroundColor: 'rgba(0, 0, 0, 0.85)',
+            padding: '24px',
+            borderRadius: '8px',
+            minWidth: '350px',
+            zIndex: 1000,
+          }}>
+            <Space direction="vertical" style={{ width: '100%' }} size="middle">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <LoadingOutlined style={{ color: '#1890ff', fontSize: '20px' }} />
+                <Text style={{ color: '#fff', fontSize: '16px', fontWeight: 'bold' }}>
+                  正在加载 IFC 文件
+                </Text>
+              </div>
+              
+              <Progress 
+                percent={loadProgress.current}
+                status="active"
+                strokeColor={{ from: '#108ee9', to: '#87d068' }}
+              />
+              
+              <Text style={{ color: '#aaa', fontSize: '14px' }}>
+                {loadProgress.message}
+              </Text>
+              
+              <Button 
+                icon={<CloseCircleOutlined />}
+                onClick={handleCancel}
+                danger
+                size="small"
+                style={{ width: '100%' }}
+              >
+                取消加载
+              </Button>
+            </Space>
+          </div>
+        )}
+        
+        {/* 错误提示 */}
+        {loadError && (
+          <div style={{
+            position: 'absolute',
+            top: '20px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            backgroundColor: 'rgba(255, 77, 79, 0.9)',
+            padding: '12px 24px',
+            borderRadius: '4px',
+            zIndex: 1000,
+          }}>
+            <Text style={{ color: '#fff' }}>
+              加载失败: {loadError}
+            </Text>
+          </div>
+        )}
       </div>
     );
   }

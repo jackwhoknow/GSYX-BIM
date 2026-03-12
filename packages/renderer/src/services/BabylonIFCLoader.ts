@@ -4,10 +4,20 @@ import { IFCElement, IFCModel, IFCMetadata } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 import { MaterialManager } from './MaterialManager';
 
+export interface LoadProgress {
+  stage: 'parsing' | 'geometry' | 'creating' | 'complete';
+  current: number;
+  total: number;
+  message: string;
+}
+
+export type ProgressCallback = (progress: LoadProgress) => void;
+
 export class BabylonIFCLoader {
   private ifcAPI: IfcAPI;
   private isInitialized: boolean = false;
   private materialManager: MaterialManager | null = null;
+  private abortController: AbortController | null = null;
 
   constructor() {
     this.ifcAPI = new IfcAPI();
@@ -17,7 +27,6 @@ export class BabylonIFCLoader {
     if (this.isInitialized) return;
     
     try {
-      // 设置 WASM 文件路径
       this.ifcAPI.SetWasmPath('/');
       await this.ifcAPI.Init();
       this.isInitialized = true;
@@ -28,49 +37,116 @@ export class BabylonIFCLoader {
     }
   }
 
-  async loadIFC(buffer: ArrayBuffer, scene: BABYLON.Scene, filePath?: string): Promise<IFCModel> {
+  async loadIFC(
+    buffer: ArrayBuffer, 
+    scene: BABYLON.Scene, 
+    filePath?: string,
+    onProgress?: ProgressCallback
+  ): Promise<IFCModel> {
+    this.abortController = new AbortController();
+    
     if (!this.isInitialized) {
       await this.initialize();
     }
 
-    // 初始化材质管理器
     this.materialManager = new MaterialManager(scene);
 
     try {
-      // 将 ArrayBuffer 转换为 Uint8Array
+      onProgress?.({
+        stage: 'parsing',
+        current: 0,
+        total: 100,
+        message: '正在解析 IFC 文件...'
+      });
+
       const uint8Buffer = new Uint8Array(buffer);
       
-      // 打开 IFC 模型
-      const modelID = await this.ifcAPI.OpenModel(uint8Buffer, { COORDINATE_TO_ORIGIN: true });
+      // 设置超时（5分钟）
+      const timeoutPromise = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('IFC 解析超时（5分钟）')), 300000);
+      });
       
-      // 获取模型信息
+      const modelID = await Promise.race([
+        this.ifcAPI.OpenModel(uint8Buffer, { COORDINATE_TO_ORIGIN: true }),
+        timeoutPromise
+      ]) as number;
+      
+      onProgress?.({
+        stage: 'parsing',
+        current: 30,
+        total: 100,
+        message: '正在读取模型信息...'
+      });
+
       const metadata = await this.getMetadata(modelID);
       
-      // 获取所有几何体
-      const geometries = await this.getAllGeometries(modelID);
+      onProgress?.({
+        stage: 'geometry',
+        current: 40,
+        total: 100,
+        message: '正在提取几何数据...'
+      });
+
+      const geometries = await this.getAllGeometries(modelID, onProgress);
       
-      // 创建模型根节点
+      onProgress?.({
+        stage: 'creating',
+        current: 60,
+        total: 100,
+        message: `正在创建 ${geometries.length} 个构件...`
+      });
+
       const modelRoot = new BABYLON.TransformNode(`model_${uuidv4()}`, scene);
       const elements: IFCElement[] = [];
 
-      // 处理几何体
-      for (const geom of geometries) {
-        const mesh = this.createMesh(geom, scene);
-        if (mesh) {
-          mesh.parent = modelRoot;
-          
-          // 获取构件信息
-          const elementInfo = await this.getElementInfo(modelID, geom.expressID);
-          elements.push({
-            ...elementInfo,
-            mesh,
-            boundingBox: mesh.getBoundingInfo(),
-          });
+      // 分批处理，避免阻塞主线程
+      const batchSize = 100; // 每批处理100个构件
+      for (let i = 0; i < geometries.length; i += batchSize) {
+        if (this.abortController.signal.aborted) {
+          throw new Error('加载已取消');
         }
+
+        const batch = geometries.slice(i, i + batchSize);
+        
+        for (const geom of batch) {
+          try {
+            const mesh = this.createMesh(geom, scene);
+            if (mesh) {
+              mesh.parent = modelRoot;
+              const elementInfo = await this.getElementInfo(modelID, geom.expressID);
+              elements.push({
+                ...elementInfo,
+                mesh,
+                boundingBox: mesh.getBoundingInfo(),
+              });
+            }
+          } catch (e) {
+            console.warn(`创建构件 ${geom.expressID} 失败:`, e);
+            // 继续处理下一个，不中断整个流程
+          }
+        }
+
+        // 更新进度
+        const progress = 60 + Math.floor((i + batch.length) / geometries.length * 35);
+        onProgress?.({
+          stage: 'creating',
+          current: progress,
+          total: 100,
+          message: `正在创建构件... (${i + batch.length}/${geometries.length})`
+        });
+
+        // 让出主线程，更新UI
+        await new Promise(resolve => setTimeout(resolve, 0));
       }
 
-      // 关闭模型
       this.ifcAPI.CloseModel(modelID);
+
+      onProgress?.({
+        stage: 'complete',
+        current: 100,
+        total: 100,
+        message: '加载完成！'
+      });
 
       return {
         id: uuidv4(),
@@ -86,9 +162,12 @@ export class BabylonIFCLoader {
     }
   }
 
+  cancel(): void {
+    this.abortController?.abort();
+  }
+
   private async getMetadata(modelID: number): Promise<IFCMetadata> {
     try {
-      // 获取项目信息
       const projects = await this.ifcAPI.GetLineIDsWithType(modelID, 103090947);
       let projectName = '';
       let projectDescription = '';
@@ -100,11 +179,10 @@ export class BabylonIFCLoader {
         projectDescription = project.Description?.value || '';
       }
 
-      // 获取文件头信息
-      const header = this.ifcAPI.GetHeaderLine(modelID, 9); // FILE_NAME
+      const header = this.ifcAPI.GetHeaderLine(modelID, 9);
 
       return {
-        schema: 'IFC4', // 简化处理
+        schema: 'IFC4',
         projectName,
         projectDescription,
         author: header?.arguments?.[4]?.[0] || '',
@@ -117,37 +195,56 @@ export class BabylonIFCLoader {
     }
   }
 
-  private async getAllGeometries(modelID: number): Promise<Array<{
-    expressID: number;
-    geometry: any;
-    placement: any;
-  }>> {
-    const geometries: Array<{
-      expressID: number;
-      geometry: any;
-      placement: any;
-    }> = [];
-
+  private async getAllGeometries(
+    modelID: number,
+    onProgress?: ProgressCallback
+  ): Promise<Array<{ expressID: number; geometry: any }>> {
+    const geometries: Array<{ expressID: number; geometry: any }> = [];
+    
     try {
-      // 获取所有产品（构件）
-      const products = await this.ifcAPI.GetLineIDsWithType(modelID, 1072426053); // IfcProduct
+      const products = await this.ifcAPI.GetLineIDsWithType(modelID, 1072426053);
+      const total = products.size();
       
-      for (let i = 0; i < products.size(); i++) {
+      // 限制最大构件数（防止内存溢出）
+      const maxElements = 10000;
+      const count = Math.min(total, maxElements);
+      
+      if (total > maxElements) {
+        console.warn(`模型包含 ${total} 个构件，仅加载前 ${maxElements} 个`);
+      }
+      
+      for (let i = 0; i < count; i++) {
+        if (this.abortController?.signal.aborted) {
+          break;
+        }
+
         const expressID = products.get(i);
         
         try {
-          // 获取几何体
           const geometry = await this.ifcAPI.GetGeometry(modelID, expressID);
           
           if (geometry) {
             geometries.push({
               expressID,
               geometry,
-              placement: null, // 简化处理
             });
           }
         } catch (e) {
-          // 某些构件可能没有几何体，忽略错误
+          // 忽略没有几何体的构件
+        }
+
+        // 每100个更新一次进度
+        if (i % 100 === 0) {
+          const progress = 40 + Math.floor(i / count * 20);
+          onProgress?.({
+            stage: 'geometry',
+            current: progress,
+            total: 100,
+            message: `正在提取几何数据... (${i}/${count})`
+          });
+          
+          // 让出主线程
+          await new Promise(resolve => setTimeout(resolve, 0));
         }
       }
     } catch (error) {
@@ -157,19 +254,13 @@ export class BabylonIFCLoader {
     return geometries;
   }
 
-  private createMesh(geomData: {
-    expressID: number;
-    geometry: any;
-    placement: any;
-  }, scene: BABYLON.Scene): BABYLON.Mesh | null {
+  private createMesh(geomData: { expressID: number; geometry: any }, scene: BABYLON.Scene): BABYLON.Mesh | null {
     try {
       const { geometry, expressID } = geomData;
       
-      // 创建 Babylon.js 网格
       const meshName = `ifc_element_${expressID}`;
       const mesh = new BABYLON.Mesh(meshName, scene);
       
-      // 获取顶点数据
       let positions: Float32Array | null = null;
       let indices: Uint32Array | null = null;
       
@@ -184,34 +275,35 @@ export class BabylonIFCLoader {
       }
       
       if (!positions || !indices) {
-        console.warn(`几何体 ${expressID} 数据不完整`);
         mesh.dispose();
         return null;
       }
       
-      // 创建顶点数据对象
+      // 限制顶点数（防止过大模型）
+      const maxVertices = 100000;
+      if (positions.length > maxVertices * 3) {
+        console.warn(`构件 ${expressID} 顶点数过多 (${positions.length / 3})，已跳过`);
+        mesh.dispose();
+        return null;
+      }
+      
       const vertexData = new BABYLON.VertexData();
       vertexData.positions = positions;
       vertexData.indices = indices;
       
-      // 计算法线
       BABYLON.VertexData.ComputeNormals(positions, indices, vertexData.normals);
       
-      // 应用到网格
       vertexData.applyToMesh(mesh);
       
-      // 设置材质
       if (this.materialManager) {
         mesh.material = this.materialManager.getDefaultMaterial();
       }
       
-      // 设置元数据
       mesh.metadata = {
         expressID,
         type: 'IFCElement',
       };
       
-      // 刷新包围盒
       mesh.refreshBoundingInfo();
       
       return mesh;
@@ -247,15 +339,8 @@ export class BabylonIFCLoader {
   }
 
   dispose(): void {
-    if (this.ifcAPI) {
-      // web-ifc 的 Dispose 方法可能在较新版本中不存在
-      try {
-        (this.ifcAPI as any).Dispose?.();
-      } catch {
-        // 忽略错误
-      }
-      this.isInitialized = false;
-    }
+    this.cancel();
     this.materialManager?.dispose();
+    this.isInitialized = false;
   }
 }
