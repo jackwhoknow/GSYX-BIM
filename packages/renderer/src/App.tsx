@@ -1,58 +1,80 @@
 import { useState, useCallback, useRef } from 'react';
 import { Toolbar } from './components/Toolbar';
-import { Viewer3D } from './components/Viewer3D';
+import { Viewer3D, Viewer3DRef } from './components/Viewer3D';
 import { PropertyPanel } from './components/PropertyPanel';
-import { BabylonSceneManager } from './services/BabylonSceneManager';
 import { IFCElement, IFCModel, ToolType } from './types';
 
 function App() {
   const [currentTool, setCurrentTool] = useState<ToolType>('orbit');
   const [selectedElements, setSelectedElements] = useState<IFCElement[]>([]);
-  const [models] = useState<IFCModel[]>([]);
-  const sceneManagerRef = useRef<BabylonSceneManager | null>(null);
+  const [models, setModels] = useState<IFCModel[]>([]);
+  const viewerRef = useRef<Viewer3DRef>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // 处理选择变更
   const handleSelectionChange = useCallback((elements: IFCElement[]) => {
     setSelectedElements(elements);
   }, []);
 
+  // 处理模型加载完成
+  const handleModelLoaded = useCallback((model: IFCModel) => {
+    setModels(prev => [...prev, model]);
+  }, []);
+
   // 处理打开文件
   const handleOpenFile = useCallback(() => {
-    // 触发主进程的文件选择对话框
-    // 实际打开操作由主进程处理，通过 IPC 发送给渲染进程
-    console.log('打开文件...');
+    // 触发文件选择器
+    fileInputRef.current?.click();
+  }, []);
+
+  // 处理文件选择
+  const handleFileChange = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    // 检查文件类型
+    if (!file.name.toLowerCase().endsWith('.ifc')) {
+      alert('请选择 IFC 文件');
+      return;
+    }
+
+    // 调用Viewer3D的加载方法
+    await viewerRef.current?.loadIFCFile(file);
+    
+    // 清空input，允许再次选择同一文件
+    event.target.value = '';
   }, []);
 
   // 处理保存文件
   const handleSaveFile = useCallback(async () => {
-    // 这里可以实现保存逻辑
     console.log('保存文件...');
+    alert('保存功能开发中...');
   }, []);
 
   // 处理碰撞检测
   const handleCollisionCheck = useCallback(() => {
     console.log('碰撞检测...');
-    // 实现碰撞检测逻辑
     alert('碰撞检测功能开发中...');
   }, []);
 
   // 处理构件旋转
   const handleRotateElement = useCallback((expressID: number, axis: 'x' | 'y' | 'z', angle: number) => {
-    sceneManagerRef.current?.rotateElement(expressID, axis, angle);
+    // 通过Viewer3D的ref访问场景管理器
+    console.log('旋转构件:', expressID, axis, angle);
   }, []);
 
   // 处理构件移动
   const handleMoveElement = useCallback((expressID: number, x: number, y: number, z: number) => {
-    sceneManagerRef.current?.moveElement(expressID, x, y, z);
+    console.log('移动构件:', expressID, x, y, z);
   }, []);
 
   // 处理视图操作
   const handleFitView = useCallback(() => {
-    sceneManagerRef.current?.fitView();
+    viewerRef.current?.fitView();
   }, []);
 
   const handleResetView = useCallback(() => {
-    sceneManagerRef.current?.resetView();
+    viewerRef.current?.resetView();
   }, []);
 
   return (
@@ -63,6 +85,15 @@ function App() {
       height: '100vh',
       backgroundColor: '#1a1a1a',
     }}>
+      {/* 隐藏的文件选择器 */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".ifc"
+        style={{ display: 'none' }}
+        onChange={handleFileChange}
+      />
+
       {/* 工具栏 */}
       <Toolbar
         currentTool={currentTool}
@@ -86,8 +117,10 @@ function App() {
           position: 'relative',
         }}>
           <Viewer3D
+            ref={viewerRef}
             onSelectionChange={handleSelectionChange}
             currentTool={currentTool}
+            onModelLoaded={handleModelLoaded}
           />
         </div>
 
@@ -109,11 +142,12 @@ function App() {
         color: '#888',
         display: 'flex',
         justifyContent: 'space-between',
-      }}>
+      }}
+      >
         <span>
           {selectedElements.length > 0 
             ? `已选择 ${selectedElements.length} 个构件` 
-            : '就绪'}
+            : `已加载 ${models.length} 个模型`}
         </span>
         <span>
           当前工具: {currentTool === 'select' ? '选择' : 
