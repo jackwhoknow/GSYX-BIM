@@ -29,7 +29,10 @@ export interface LoftParams {
  * 放样建模工具
  */
 export class LoftBuilder {
-  constructor(private _geometryService: IGeometryService) {}
+  // Service reserved for future geometry operations
+  constructor(private _geometryService: IGeometryService) {
+    void this._geometryService;
+  }
 
   /**
    * 创建放样体

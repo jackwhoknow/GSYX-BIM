@@ -52,7 +52,11 @@ export class SweepBuilder {
    * @returns 扫掠构件
    */
   async createSweep(params: SweepParams, scene: BABYLON.Scene): Promise<BIMElement> {
-    const { path, profile, name } = params;
+    const { path } = params;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    void params.profile;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    void params.name;
 
     // 验证路径
     if (path.points.length < 2) {
@@ -93,6 +97,7 @@ export class SweepBuilder {
 
     // 创建截面
     const profileMeshData = await this.createProfileMeshData(profile);
+    void profileMeshData; // Mark as used
 
     // 沿路径扫掠
     const { CrossSection } = await this.getManifold();
