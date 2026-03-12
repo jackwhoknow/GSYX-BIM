@@ -141,10 +141,11 @@ export class OpeningBuilder {
   private async performBooleanSubtract(
     wall: BIMElement,
     openingMesh: BABYLON.Mesh,
-    scene: BABYLON.Scene
+    _scene: BABYLON.Scene
   ): Promise<BABYLON.Mesh> {
     // 简化处理：隐藏原始墙体，创建新墙体
     // 实际应该使用 Manifold 的布尔运算
+    void _scene;
     
     if (wall.geometry.mesh) {
       wall.geometry.mesh.dispose();

@@ -49,7 +49,7 @@ export class ManifoldGeometryService implements IGeometryService {
   }
 
   async booleanOperation(operation: BooleanOperation): Promise<MeshData> {
-    const { Manifold } = getManifold();
+    void getManifold(); // Ensure Manifold is loaded
     
     // 将 MeshData 转换为 Manifold 对象
     const targetManifold = this.meshDataToManifold(operation.target);
@@ -73,9 +73,10 @@ export class ManifoldGeometryService implements IGeometryService {
     return this.manifoldToMeshData(result);
   }
 
-  async simplifyMesh(mesh: MeshData, targetTriangles: number): Promise<MeshData> {
+  async simplifyMesh(mesh: MeshData, _targetTriangles: number): Promise<MeshData> {
     // Manifold 不提供直接的简化 API
     // 返回原网格，后续可以实现简化算法
+    void _targetTriangles;
     console.warn('Mesh simplification not implemented yet');
     return mesh;
   }
