@@ -26,5 +26,12 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    fs: {
+      // 允许访问 node_modules 中的 web-ifc wasm 文件
+      allow: ['..', '../../node_modules', './node_modules'],
+    },
+  },
+  optimizeDeps: {
+    exclude: ['web-ifc'],
   },
 })

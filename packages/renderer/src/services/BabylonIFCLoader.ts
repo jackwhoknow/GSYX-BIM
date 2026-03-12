@@ -17,6 +17,8 @@ export class BabylonIFCLoader {
     if (this.isInitialized) return;
     
     try {
+      // 设置 WASM 文件路径
+      this.ifcAPI.SetWasmPath('/');
       await this.ifcAPI.Init();
       this.isInitialized = true;
       console.log('IFC API 初始化成功');
