@@ -214,6 +214,8 @@ export class BabylonIFCLoader {
       const products = await this.ifcAPI.GetLineIDsWithType(modelID, 1072426053);
       const total = products.size();
       
+      console.log(`Found ${total} products in IFC file`);
+      
       // 限制最大构件数（防止内存溢出）
       const maxElements = 10000;
       const count = Math.min(total, maxElements);
@@ -221,6 +223,9 @@ export class BabylonIFCLoader {
       if (total > maxElements) {
         console.warn(`模型包含 ${total} 个构件，仅加载前 ${maxElements} 个`);
       }
+      
+      let successCount = 0;
+      let failCount = 0;
       
       for (let i = 0; i < count; i++) {
         if (this.abortController?.signal.aborted) {
@@ -237,9 +242,23 @@ export class BabylonIFCLoader {
               expressID,
               geometry,
             });
+            successCount++;
+            
+            // Debug first few successful geometries
+            if (successCount <= 3) {
+              console.log(`Geometry ${expressID}: has GetVertexData=${!!geometry.GetVertexData}, has GetIndexData=${!!geometry.GetIndexData}`);
+            }
+          } else {
+            failCount++;
+            if (failCount <= 3) {
+              console.warn(`No geometry for expressID ${expressID}`);
+            }
           }
         } catch (e) {
-          // 忽略没有几何体的构件
+          failCount++;
+          if (failCount <= 5) {
+            console.error(`Failed to get geometry for ${expressID}:`, e);
+          }
         }
 
         // 每100个更新一次进度
@@ -249,13 +268,15 @@ export class BabylonIFCLoader {
             stage: 'geometry',
             current: progress,
             total: 100,
-            message: `正在提取几何数据... (${i}/${count})`
+            message: `正在提取几何数据... (${i}/${count}, 成功:${successCount})`
           });
           
           // 让出主线程
           await new Promise(resolve => setTimeout(resolve, 0));
         }
       }
+      
+      console.log(`Geometry extraction complete: ${successCount} success, ${failCount} failed`);
     } catch (error) {
       console.error('获取几何体失败:', error);
     }
