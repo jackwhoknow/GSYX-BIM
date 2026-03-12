@@ -8,7 +8,7 @@ import { IFCElement, IFCModel, ToolType } from './types';
 function App() {
   const [currentTool, setCurrentTool] = useState<ToolType>('orbit');
   const [selectedElements, setSelectedElements] = useState<IFCElement[]>([]);
-  const [models, setModels] = useState<IFCModel[]>([]);
+  const [models] = useState<IFCModel[]>([]);
   const sceneManagerRef = useRef<BabylonSceneManager | null>(null);
 
   // 处理选择变更

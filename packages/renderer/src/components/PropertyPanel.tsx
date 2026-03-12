@@ -1,12 +1,19 @@
 import { useState } from 'react';
-import { Card, Tabs, Empty, Descriptions, InputNumber, Button, Space, Typography, List } from 'antd';
 import { 
-  RotateRightOutlined,
+  Tabs, 
+  Empty, 
+  Descriptions, 
+  InputNumber, 
+  Button, 
+  Space, 
+  Typography, 
+  List 
+} from 'antd';
+import { 
   ArrowLeftOutlined,
   ArrowRightOutlined,
   ArrowUpOutlined,
-  ArrowDownOutlined,
-  InboxOutlined
+  ArrowDownOutlined
 } from '@ant-design/icons';
 import { IFCElement, IFCModel } from '../types';
 
@@ -47,6 +54,14 @@ export const PropertyPanel = ({
         axis === 'z' ? distance : 0
       );
     }
+  };
+
+  const cardStyle = {
+    border: '1px solid #303030',
+    borderRadius: '8px',
+    padding: '12px',
+    backgroundColor: '#2a2a2a',
+    marginBottom: '16px'
   };
 
   const renderProperties = () => {
@@ -99,7 +114,7 @@ export const PropertyPanel = ({
               自定义属性
             </Title>
             <Descriptions column={1} size="small" bordered>
-              {Object.entries(selectedElement.properties).map(([key, value]) => (
+              {Object.entries(selectedElement.properties).map(([key, value]: [string, unknown]) => (
                 <Descriptions.Item key={key} label={key}>
                   {String(value)}
                 </Descriptions.Item>
@@ -124,17 +139,17 @@ export const PropertyPanel = ({
     return (
       <Space direction="vertical" style={{ width: '100%' }} size="large">
         {/* 旋转控制 */}
-        <Card 
-          size="small" 
-          title={<><RotateRightOutlined /> 旋转构件</>}
-        >
+        <div style={cardStyle}>
+          <div style={{ fontWeight: 'bold', marginBottom: '12px', color: '#fff' }}>
+            旋转构件
+          </div>
           <Space direction="vertical" style={{ width: '100%' }}>
             <div>
               <Text type="secondary">角度 (度)</Text>
               <InputNumber
                 style={{ width: '100%', marginTop: 8 }}
                 value={rotateAngle}
-                onChange={(value) => setRotateAngle(value || 0)}
+                onChange={(value: number | null) => setRotateAngle(value || 0)}
                 min={-360}
                 max={360}
               />
@@ -145,25 +160,24 @@ export const PropertyPanel = ({
               <Button onClick={() => handleRotate('z')}>Z轴</Button>
             </Space>
           </Space>
-        </Card>
+        </div>
 
         {/* 移动控制 */}
-        <Card 
-          size="small" 
-          title="移动构件"
-        >
+        <div style={cardStyle}>
+          <div style={{ fontWeight: 'bold', marginBottom: '12px', color: '#fff' }}>
+            移动构件
+          </div>
           <Space direction="vertical" style={{ width: '100%' }}>
             <div>
               <Text type="secondary">距离 (mm)</Text>
               <InputNumber
                 style={{ width: '100%', marginTop: 8 }}
                 value={moveDistance}
-                onChange={(value) => setMoveDistance(value || 0)}
+                onChange={(value: number | null) => setMoveDistance(value || 0)}
                 min={0}
                 step={100}
               />
             </div>
-            
             <Space direction="vertical" style={{ width: '100%' }}>
               <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                 <Button icon={<ArrowLeftOutlined />} onClick={() => handleMove('x', -1)}>X-</Button>
@@ -179,7 +193,7 @@ export const PropertyPanel = ({
               </Space>
             </Space>
           </Space>
-        </Card>
+        </div>
       </Space>
     );
   };
@@ -205,7 +219,8 @@ export const PropertyPanel = ({
       display: 'flex',
       flexDirection: 'column',
       height: '100%',
-    }}>
+    }}
+    >
       <Title 
         level={5} 
         style={{ 
@@ -228,17 +243,15 @@ export const PropertyPanel = ({
       </div>
 
       {/* 模型列表 */}
-      <Card 
-        size="small" 
-        title={<><InboxOutlined /> 已加载模型 ({models.length})</>}
+      <div 
         style={{ 
           borderTop: '1px solid #303030',
-          borderRadius: 0,
-          borderLeft: 'none',
-          borderRight: 'none',
-          borderBottom: 'none',
+          padding: '12px 16px',
         }}
       >
+        <div style={{ fontWeight: 'bold', marginBottom: '12px', color: '#aaa' }}>
+          已加载模型 ({models.length})
+        </div>
         <List
           size="small"
           dataSource={models}
@@ -251,7 +264,7 @@ export const PropertyPanel = ({
             </List.Item>
           )}
         />
-      </Card>
+      </div>
     </div>
   );
 };
