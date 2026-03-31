@@ -24,6 +24,8 @@ export class MaterialManager {
     mat.albedoColor = new BABYLON.Color3(0.8, 0.8, 0.8);
     mat.metallic = 0.0;
     mat.roughness = 0.5;
+    // 确保深度测试正确，避免 z-fighting
+    mat.backFaceCulling = true;
     return mat;
   }
 

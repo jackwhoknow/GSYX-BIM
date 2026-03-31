@@ -101,6 +101,7 @@ export class BabylonIFCLoader {
 
       // 分批处理，避免阻塞主线程
       const batchSize = 100; // 每批处理100个构件
+      let successCount = 0;
       for (let i = 0; i < geometries.length; i += batchSize) {
         if (this.abortController.signal.aborted) {
           throw new Error('加载已取消');
@@ -110,7 +111,8 @@ export class BabylonIFCLoader {
         
         for (const geom of batch) {
           try {
-            const mesh = this.createMesh(geom, scene);
+            // 通过 GetGeometry 获取实际几何数据
+            const mesh = await this.createMesh(geom, modelID, scene);
             if (mesh) {
               mesh.parent = modelRoot;
               const elementInfo = await this.getElementInfo(modelID, geom.expressID);
@@ -119,6 +121,7 @@ export class BabylonIFCLoader {
                 mesh,
                 boundingBox: mesh.getBoundingInfo(),
               });
+              successCount++;
             }
           } catch (e) {
             console.warn(`创建构件 ${geom.expressID} 失败:`, e);
@@ -132,7 +135,7 @@ export class BabylonIFCLoader {
           stage: 'creating',
           current: progress,
           total: 100,
-          message: `正在创建构件... (${i + batch.length}/${geometries.length})`
+          message: `正在创建构件... (${i + batch.length}/${geometries.length}, 成功:${successCount})`
         });
 
         // 让出主线程，更新UI
@@ -211,72 +214,185 @@ export class BabylonIFCLoader {
     const geometries: Array<{ expressID: number; geometry: any }> = [];
     
     try {
-      const products = await this.ifcAPI.GetLineIDsWithType(modelID, 1072426053);
-      const total = products.size();
+      // 使用 StreamAllMeshes 获取几何数据（这是 web-ifc 推荐的方式）
+      console.log('Starting StreamAllMeshes for model:', modelID);
       
-      console.log(`Found ${total} products in IFC file`);
+      let meshCount = 0;
+      const maxMeshes = 10000;
+      let lastProgressUpdate = 0;
       
-      // 限制最大构件数（防止内存溢出）
-      const maxElements = 10000;
-      const count = Math.min(total, maxElements);
-      
-      if (total > maxElements) {
-        console.warn(`模型包含 ${total} 个构件，仅加载前 ${maxElements} 个`);
-      }
-      
-      let successCount = 0;
-      let failCount = 0;
-      
-      for (let i = 0; i < count; i++) {
-        if (this.abortController?.signal.aborted) {
-          break;
-        }
-
-        const expressID = products.get(i);
+      // StreamAllMeshes 会遍历所有网格
+      this.ifcAPI.StreamAllMeshes(modelID, (mesh: any) => {
+        if (meshCount >= maxMeshes) return;
         
         try {
-          const geometry = await this.ifcAPI.GetGeometry(modelID, expressID);
+          // mesh 对象包含几何体信息
+          const expressID = mesh.expressID;
+          const geometry = mesh.geometries;
           
-          if (geometry) {
+          if (geometry && geometry.size() > 0) {
+            // 获取第一个几何体
+            const geom = geometry.get(0);
+            
+            // Debug: 打印前3个几何体的结构
+            if (meshCount < 3) {
+              const geomKeys = Object.keys(geom);
+              const arrayProps: Record<string, number> = {};
+              for (const key of geomKeys) {
+                const val = geom[key];
+                if (val && (Array.isArray(val) || val instanceof Float32Array || val instanceof Uint32Array || val instanceof Uint16Array)) {
+                  arrayProps[key] = val.length;
+                }
+              }
+              console.log(`Mesh ${expressID} geometry structure:`, {
+                keys: geomKeys,
+                arrayProps,
+                geometry: geom
+              });
+            }
+            
             geometries.push({
               expressID,
-              geometry,
+              geometry: geom,
             });
-            successCount++;
             
-            // Debug first few successful geometries
-            if (successCount <= 3) {
-              console.log(`Geometry ${expressID}: has GetVertexData=${!!geometry.GetVertexData}, has GetIndexData=${!!geometry.GetIndexData}`);
-            }
-          } else {
-            failCount++;
-            if (failCount <= 3) {
-              console.warn(`No geometry for expressID ${expressID}`);
+            meshCount++;
+            
+            // 每 100 个网格更新一次进度
+            if (meshCount % 100 === 0 && meshCount > lastProgressUpdate) {
+              lastProgressUpdate = meshCount;
+              onProgress?.({
+                stage: 'geometry',
+                current: 40 + Math.min(meshCount / 100, 20),
+                total: 100,
+                message: `正在提取几何数据... (${meshCount} meshes found)`
+              });
             }
           }
         } catch (e) {
-          failCount++;
-          if (failCount <= 5) {
-            console.error(`Failed to get geometry for ${expressID}:`, e);
+          console.warn('Error processing mesh:', e);
+        }
+      });
+      
+      console.log(`StreamAllMeshes complete: ${geometries.length} meshes found`);
+      
+      // 如果 StreamAllMeshes 没有找到几何体，尝试传统方法
+      if (geometries.length === 0) {
+        console.log('StreamAllMeshes found no geometry, trying GetLineIDsWithType...');
+        
+        // 方法1: 尝试获取所有 IfcProduct (IFC4)
+        let expressIDs: number[] = [];
+        
+        try {
+          const products = await this.ifcAPI.GetLineIDsWithType(modelID, 1072426053); // IfcProduct IFC4
+          console.log(`IFC4 IfcProduct count: ${products.size()}`);
+          for (let i = 0; i < products.size(); i++) {
+            expressIDs.push(products.get(i));
+          }
+        } catch (e) {
+          console.warn('IFC4 GetLineIDsWithType failed:', e);
+        }
+        
+        // 方法2: 尝试 IFC2X3 类型编号
+        if (expressIDs.length === 0) {
+          try {
+            const products = await this.ifcAPI.GetLineIDsWithType(modelID, 1072226054); // IfcProduct IFC2X3
+            console.log(`IFC2X3 IfcProduct count: ${products.size()}`);
+            for (let i = 0; i < products.size(); i++) {
+              expressIDs.push(products.get(i));
+            }
+          } catch (e) {
+            console.warn('IFC2X3 GetLineIDsWithType failed:', e);
           }
         }
-
-        // 每100个更新一次进度
-        if (i % 100 === 0) {
-          const progress = 40 + Math.floor(i / count * 20);
-          onProgress?.({
-            stage: 'geometry',
-            current: progress,
-            total: 100,
-            message: `正在提取几何数据... (${i}/${count}, 成功:${successCount})`
-          });
+        
+        // 方法3: 获取常见的构件类型
+        if (expressIDs.length === 0) {
+          const typeIds = [
+            { name: 'IfcWall', id: 2391406946 },
+            { name: 'IfcSlab', id: 2706460481 },
+            { name: 'IfcColumn', id: 905975965 },
+            { name: 'IfcBeam', id: 753353335 },
+            { name: 'IfcDoor', id: 395920057 },
+            { name: 'IfcWindow', id: 3304561284 },
+            { name: 'IfcRoof', id: 808142962 },
+            { name: 'IfcStair', id: 3902619387 },
+            { name: 'IfcBuildingElementProxy', id: 3513495703 },
+            { name: 'IfcElementAssembly', id: 4123004039 },
+            { name: 'IfcMember', id: 1073197221 },
+            { name: 'IfcPlate', id: 3171933400 },
+            { name: 'IfcCovering', id: 1974518746 },
+            { name: 'IfcFurniture', id: 2340991479 },
+            { name: 'IfcFlowSegment', id: 1429385588 },
+          ];
           
-          // 让出主线程
-          await new Promise(resolve => setTimeout(resolve, 0));
+          for (const type of typeIds) {
+            try {
+              const lines = await this.ifcAPI.GetLineIDsWithType(modelID, type.id);
+              if (lines.size() > 0) {
+                console.log(`${type.name}: ${lines.size()} items`);
+                for (let i = 0; i < lines.size(); i++) {
+                  expressIDs.push(lines.get(i));
+                }
+              }
+            } catch (e) {
+              // 忽略不存在的类型
+            }
+          }
         }
+        
+        console.log(`Total elements to process: ${expressIDs.length}`);
+        
+        if (expressIDs.length === 0) {
+          console.error('No IFC elements found! File may be corrupted or empty.');
+          return geometries;
+        }
+        
+        // 限制最大构件数
+        const maxElements = 10000;
+        const count = Math.min(expressIDs.length, maxElements);
+        
+        let successCount = 0;
+        let failCount = 0;
+        
+        for (let i = 0; i < count; i++) {
+          if (this.abortController?.signal.aborted) {
+            break;
+          }
+
+          const expressID = expressIDs[i];
+          
+          try {
+            const geometry = await this.ifcAPI.GetGeometry(modelID, expressID);
+            
+            if (geometry) {
+              geometries.push({
+                expressID,
+                geometry,
+              });
+              successCount++;
+            } else {
+              failCount++;
+            }
+          } catch (e) {
+            failCount++;
+          }
+
+          if (i % 100 === 0 || i === count - 1) {
+            const progress = 40 + Math.floor(i / count * 20);
+            onProgress?.({
+              stage: 'geometry',
+              current: progress,
+              total: 100,
+              message: `正在提取几何数据... (${i}/${count}, 成功:${successCount})`
+            });
+            
+            await new Promise(resolve => setTimeout(resolve, 0));
+          }
+        }
+        
+        console.log(`Geometry extraction complete: ${successCount} success, ${failCount} failed`);
       }
-      
-      console.log(`Geometry extraction complete: ${successCount} success, ${failCount} failed`);
     } catch (error) {
       console.error('获取几何体失败:', error);
     }
@@ -284,7 +400,11 @@ export class BabylonIFCLoader {
     return geometries;
   }
 
-  private createMesh(geomData: { expressID: number; geometry: any }, scene: BABYLON.Scene): BABYLON.Mesh | null {
+  private async createMesh(
+    geomData: { expressID: number; geometry: any }, 
+    modelID: number,
+    scene: BABYLON.Scene
+  ): Promise<BABYLON.Mesh | null> {
     try {
       const { geometry, expressID } = geomData;
       
@@ -294,24 +414,63 @@ export class BabylonIFCLoader {
       let positions: Float32Array | null = null;
       let indices: Uint32Array | null = null;
       
-      if (geometry.GetVertexData) {
-        const vertexData = geometry.GetVertexData();
-        positions = new Float32Array(vertexData);
+      // Debug first geometry
+      const isFirstFew = expressID && expressID < 100;
+      if (isFirstFew) {
+        console.log('Creating mesh for expressID:', expressID, 'geometry keys:', Object.keys(geometry));
       }
       
-      if (geometry.GetIndexData) {
-        const indexData = geometry.GetIndexData();
-        indices = new Uint32Array(indexData);
+      // 从 StreamAllMeshes 获取的几何体需要通过 geometryExpressID 获取实际几何数据
+      if (geometry.geometryExpressID) {
+        try {
+          const geomID = geometry.geometryExpressID;
+          const actualGeometry = await this.ifcAPI.GetGeometry(modelID, geomID);
+          
+          if (actualGeometry && actualGeometry.GetVertexData && actualGeometry.GetIndexData) {
+            const vertexData = actualGeometry.GetVertexData();
+            const indexData = actualGeometry.GetIndexData();
+            
+            if (vertexData) {
+              positions = new Float32Array(vertexData);
+            }
+            if (indexData) {
+              indices = new Uint32Array(indexData);
+            }
+            
+            if (isFirstFew) {
+              console.log(`Mesh ${expressID}: Loaded geometry from geometryExpressID ${geomID}, positions=${positions?.length || 0}, indices=${indices?.length || 0}`);
+            }
+          }
+        } catch (e) {
+          console.warn(`GetGeometry failed for ${expressID}:`, e);
+        }
+      }
+      // Handle geometry from GetGeometry directly (has GetVertexData/GetIndexData methods)
+      else if (geometry.GetVertexData && geometry.GetIndexData) {
+        try {
+          const vertexData = geometry.GetVertexData();
+          const indexData = geometry.GetIndexData();
+          
+          if (vertexData) {
+            positions = new Float32Array(vertexData);
+          }
+          if (indexData) {
+            indices = new Uint32Array(indexData);
+          }
+        } catch (e) {
+          console.warn(`GetVertexData/GetIndexData failed for ${expressID}:`, e);
+        }
       }
       
-      if (!positions || !indices) {
-        console.warn(`Mesh ${expressID}: No geometry data`);
+      // Debug geometry data
+      if (isFirstFew) {
+        console.log(`Mesh ${expressID}: positions=${positions?.length || 0}, indices=${indices?.length || 0}`);
+      }
+      
+      if (!positions || !indices || positions.length === 0 || indices.length === 0) {
         mesh.dispose();
         return null;
       }
-      
-      // Debug
-      console.log(`Mesh ${expressID}: ${positions.length/3} vertices, ${indices.length/3} triangles`);
       
       // 限制顶点数（防止过大模型）
       const maxVertices = 100000;
@@ -331,9 +490,6 @@ export class BabylonIFCLoader {
       
       if (this.materialManager) {
         mesh.material = this.materialManager.getDefaultMaterial();
-        console.log(`Mesh ${expressID}: Material assigned`);
-      } else {
-        console.warn(`Mesh ${expressID}: No material manager`);
       }
       
       mesh.metadata = {
@@ -342,8 +498,6 @@ export class BabylonIFCLoader {
       };
       
       mesh.refreshBoundingInfo();
-      
-      // Enable mesh
       mesh.isVisible = true;
       mesh.setEnabled(true);
       

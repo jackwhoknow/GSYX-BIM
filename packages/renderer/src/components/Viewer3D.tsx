@@ -1,9 +1,9 @@
 import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle, useState } from 'react';
 import { BabylonSceneManager } from '../services/BabylonSceneManager';
-import { BabylonIFCLoader, LoadProgress } from '../services/BabylonIFCLoader';
+import { IfcOpenShellLoader, LoadProgress } from '../services/IfcOpenShellLoader';
 import { IFCElement, ToolType, IFCModel } from '../types';
 import { Progress, Typography, Space, Button } from 'antd';
-import { LoadingOutlined, CloseCircleOutlined } from '@ant-design/icons';
+import { LoadingOutlined, CloseCircleOutlined, SunOutlined, MoonOutlined, BoxPlotOutlined } from '@ant-design/icons';
 
 const { Text } = Typography;
 
@@ -17,18 +17,24 @@ export interface Viewer3DRef {
   loadIFCFile: (file: File) => Promise<void>;
   fitView: () => void;
   resetView: () => void;
+  setLightingMode: (mode: 'day' | 'night') => void;
+  getLightingMode: () => 'day' | 'night';
+  toggleClippingBox: () => boolean;
+  isClippingBoxEnabled: () => boolean;
 }
 
 export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(
   ({ onSelectionChange, currentTool, onModelLoaded }, ref) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const sceneManagerRef = useRef<BabylonSceneManager | null>(null);
-    const ifcLoaderRef = useRef<BabylonIFCLoader | null>(null);
-    
+    const ifcLoaderRef = useRef<IfcOpenShellLoader | null>(null);
+
     // 加载状态
     const [isLoading, setIsLoading] = useState(false);
     const [loadProgress, setLoadProgress] = useState<LoadProgress | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const [lightingMode, setLightingMode] = useState<'day' | 'night'>('day');
+    const [isClippingBoxEnabled, setIsClippingBoxEnabled] = useState(false);
 
     useEffect(() => {
       if (!canvasRef.current) return;
@@ -36,8 +42,8 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(
       // 初始化场景管理器
       sceneManagerRef.current = new BabylonSceneManager(canvasRef.current);
 
-      // 初始化IFC加载器
-      ifcLoaderRef.current = new BabylonIFCLoader();
+      // 初始化IFC加载器 (使用 IfcOpenShellLoader)
+      ifcLoaderRef.current = new IfcOpenShellLoader();
       ifcLoaderRef.current.initialize().catch(console.error);
 
       // 设置选择变更回调
@@ -123,6 +129,17 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(
       setLoadProgress(null);
     }, []);
 
+    const handleToggleLighting = useCallback(() => {
+      const newMode = lightingMode === 'day' ? 'night' : 'day';
+      setLightingMode(newMode);
+      sceneManagerRef.current?.setLightingMode(newMode);
+    }, [lightingMode]);
+
+    const handleToggleClippingBox = useCallback(() => {
+      const enabled = sceneManagerRef.current?.toggleClippingBox() || false;
+      setIsClippingBoxEnabled(enabled);
+    }, []);
+
     // 暴露方法给父组件
     useImperativeHandle(ref, () => ({
       loadIFCFile: async (file: File) => {
@@ -171,7 +188,18 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(
       },
       resetView: () => {
         sceneManagerRef.current?.resetView();
-      }
+      },
+      setLightingMode: (mode: 'day' | 'night') => {
+        setLightingMode(mode);
+        sceneManagerRef.current?.setLightingMode(mode);
+      },
+      getLightingMode: () => lightingMode,
+      toggleClippingBox: () => {
+        const enabled = sceneManagerRef.current?.toggleClippingBox() || false;
+        setIsClippingBoxEnabled(enabled);
+        return enabled;
+      },
+      isClippingBoxEnabled: () => sceneManagerRef.current?.isClippingBoxEnabled() || false
     }));
 
     return (
@@ -247,6 +275,46 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(
             </Text>
           </div>
         )}
+
+        {/* 光照切换按钮 */}
+        <Button
+          type="primary"
+          shape="circle"
+          icon={lightingMode === 'day' ? <MoonOutlined /> : <SunOutlined />}
+          onClick={handleToggleLighting}
+          style={{
+            position: 'absolute',
+            top: '20px',
+            right: '20px',
+            zIndex: 100,
+            width: '48px',
+            height: '48px',
+            fontSize: '20px',
+            backgroundColor: lightingMode === 'day' ? '#1890ff' : '#722ed1',
+            borderColor: lightingMode === 'day' ? '#1890ff' : '#722ed1',
+          }}
+          title={lightingMode === 'day' ? '切换到夜晚模式' : '切换到白天模式'}
+        />
+
+        {/* 剖切盒子按钮 */}
+        <Button
+          type={isClippingBoxEnabled ? 'primary' : 'default'}
+          shape="circle"
+          icon={<BoxPlotOutlined />}
+          onClick={handleToggleClippingBox}
+          style={{
+            position: 'absolute',
+            top: '80px',
+            right: '20px',
+            zIndex: 100,
+            width: '48px',
+            height: '48px',
+            fontSize: '20px',
+            backgroundColor: isClippingBoxEnabled ? '#52c41a' : undefined,
+            borderColor: isClippingBoxEnabled ? '#52c41a' : undefined,
+          }}
+          title={isClippingBoxEnabled ? '关闭剖切盒子' : '开启剖切盒子'}
+        />
       </div>
     );
   }
